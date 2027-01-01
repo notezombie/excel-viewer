@@ -1,20 +1,25 @@
-import pandas as pd
+import io
+import pdfplumber
 import streamlit as st
+from gtts import gTTS
 
-st.title("ดูข้อมูล Excel")
-file = st.file_uploader("เลือกไฟล์ Excel", type=["xlsx"])
+st.title("แอปอ่าน PDF")
+file = st.file_uploader("เลือกไฟล์ PDF", type=["pdf"])
 
 if file:
-    book = pd.ExcelFile(file)
-    sheet = st.selectbox("เลือกชีต", book.sheet_names)
-    df = book.parse(sheet)
+    with pdfplumber.open(file) as pdf:
+        total = len(pdf.pages)
+        page = st.number_input(f"หน้า (1-{total})", 1, total, 1)
+        raw = pdf.pages[page - 1].extract_text() or ""
 
-    word = st.text_input("ค้นหา")
-    if word:
-        match = df.astype(str).apply(
-            lambda col: col.str.contains(word, case=False, regex=False)
-        )
-        df = df[match.any(axis=1)]
+    text = st.text_area("ข้อความในหน้านี้", raw, height=300)
 
-    st.write(f"พบ {len(df)} แถว")
-    st.dataframe(df)
+    if not raw:
+        st.warning("ไม่พบข้อความ อาจเป็น PDF แบบสแกน")
+
+    if st.button("อ่านออกเสียง") and text.strip():
+        with st.spinner("กำลังสร้างเสียง..."):
+            audio = io.BytesIO()
+            gTTS(text, lang="th").write_to_fp(audio)
+        st.audio(audio.getvalue(), format="audio/mp3")
+        st.download_button("ดาวน์โหลด MP3", audio.getvalue(), f"page{page}.mp3", "audio/mp3")
